@@ -1,0 +1,2 @@
+{ "name": "Webmail", "short_name": "Webmail", "start_url": "/", "display": "standalone", "background_color": "#f6f8fc", "theme_color": "#f6f8fc",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }] }
