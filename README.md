@@ -45,7 +45,7 @@ HTTPSを終端するリバースプロキシの後ろで動かしてください
 | `SECRET_KEY` | 必須 | 32文字以上の乱数。パスワードとCookieの暗号化に使う |
 | `PUBLIC_URL` | `http://localhost:8080` | ブラウザから見えるURL |
 | `OIDC_ISSUER` | 必須 | 例: `https://sso.example.com/realms/example` |
-| `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | IDは必須 | OIDCクライアント |
+| `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | IDは必須 | OIDCクライアント。公開クライアントではシークレットを空にする |
 | `OIDC_NAME` | `SSO` | ログインボタンに出す名前 |
 | `ALLOWED_USERS` | 空（全員） | 利用できるユーザー名、メールアドレス、ドメインをカンマ区切りで指定。メールアドレスは確認済みのものだけが対象 |
 | `MAIL_SERVERS` | 下を参照 | 選べるメールサーバーのJSON配列 |
@@ -77,7 +77,8 @@ HTTPSを終端するリバースプロキシの後ろで動かしてください
 
 クライアントを次の内容で作ります。
 
-- Client authentication: On、Standard flowだけを有効にする
+- Standard flowだけを有効にする。Client authenticationはOnでもOffでもよい（Offなら `OIDC_CLIENT_SECRET` は不要）
+- Proof Key for Code Exchange (PKCE) Method: S256
 - Valid redirect URIs: `https://webmail.example.com/auth/callback`
 - Valid post logout redirect URIs: `https://webmail.example.com/`
 

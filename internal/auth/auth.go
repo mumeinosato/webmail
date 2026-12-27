@@ -72,8 +72,12 @@ func (a *Auth) discover(ctx context.Context) (*oidc.Provider, error) {
 }
 
 func (a *Auth) oauth(p *oidc.Provider) *oauth2.Config {
+	endpoint := p.Endpoint()
+	if a.cfg.OIDCClientSecret == "" { // a public client, protected by PKCE
+		endpoint.AuthStyle = oauth2.AuthStyleInParams
+	}
 	return &oauth2.Config{
-		ClientID: a.cfg.OIDCClientID, ClientSecret: a.cfg.OIDCClientSecret, Endpoint: p.Endpoint(),
+		ClientID: a.cfg.OIDCClientID, ClientSecret: a.cfg.OIDCClientSecret, Endpoint: endpoint,
 		RedirectURL: a.cfg.PublicURL + "/auth/callback", Scopes: []string{oidc.ScopeOpenID, "profile", "email"},
 	}
 }

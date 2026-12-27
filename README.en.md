@@ -43,7 +43,7 @@ Changing `SECRET_KEY` makes the stored passwords unreadable, and every address h
 | `SECRET_KEY` | required | At least 32 random characters, used to encrypt passwords and cookies |
 | `PUBLIC_URL` | `http://localhost:8080` | The URL the browser sees |
 | `OIDC_ISSUER` | required | Such as `https://sso.example.com/realms/example` |
-| `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | ID required | The OIDC client |
+| `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | ID required | The OIDC client. Leave the secret empty for a public client |
 | `OIDC_NAME` | `SSO` | Name on the login button |
 | `ALLOWED_USERS` | empty (everyone) | Comma-separated user names, mail addresses or domains. Only verified addresses count |
 | `MAIL_SERVERS` | see below | JSON array of the servers to choose from |
@@ -69,7 +69,7 @@ Either `MAIL_SERVERS` or `ALLOW_CUSTOM_SERVERS=true` is required. The full form 
 
 ### Keycloak
 
-Create a client with client authentication on and only the standard flow enabled. Set the redirect URI to `https://webmail.example.com/auth/callback` and the post logout redirect URI to `https://webmail.example.com/`.
+Create a client with only the standard flow enabled and the PKCE method set to S256. Client authentication can be on or off; when it is off, `OIDC_CLIENT_SECRET` is not needed. Set the redirect URI to `https://webmail.example.com/auth/callback` and the post logout redirect URI to `https://webmail.example.com/`.
 
 ## Security
 

@@ -78,7 +78,11 @@ export async function api<T>(method: string, url: string, body?: unknown): Promi
     const form = body instanceof FormData
     res = await fetch(url, {
       method,
-      headers: body !== undefined && !form ? { 'Content-Type': 'application/json' } : undefined,
+      headers: {
+        // Access proxies such as Cloudflare Access answer 401 instead of redirecting to a login page.
+        'X-Requested-With': 'XMLHttpRequest',
+        ...(body !== undefined && !form ? { 'Content-Type': 'application/json' } : {}),
+      },
       body: body === undefined ? undefined : form ? body : JSON.stringify(body),
     })
   } catch {
@@ -86,7 +90,7 @@ export async function api<T>(method: string, url: string, body?: unknown): Promi
   }
   if (!res.ok) {
     const e = (await res.json().catch(() => ({}))) as { error?: string; detail?: string }
-    throw new ApiError(res.status, e.error ?? '', e.detail ?? '')
+    throw new ApiError(res.status, e.error ?? (res.status === 401 ? 'login_required' : ''), e.detail ?? '')
   }
   return (res.status === 204 ? undefined : await res.json()) as T
 }
