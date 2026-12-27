@@ -131,3 +131,14 @@ $RECYCLE.BIN/
 *.lnk
 
 # End of https://www.toptal.com/developers/gitignore/api/linux,macos,windows
+
+
+# ============================== App ============================== #
+
+
+node_modules/
+/web/dist/*
+!/web/dist/.gitkeep
+/data/
+/webmail
+*.db

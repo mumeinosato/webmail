@@ -1,0 +1,110 @@
+# Example for Kubernetes. Replace the host names and create the Secret first:
+#   kubectl -n webmail create secret generic webmail \
+#     --from-literal=SECRET_KEY="$(openssl rand -hex 32)" --from-literal=OIDC_CLIENT_SECRET=...
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: webmail
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: webmail-data
+  namespace: webmail
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: webmail
+  namespace: webmail
+spec:
+  replicas: 1 # SQLite and the mail connections live in one process
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: { app: webmail }
+  template:
+    metadata:
+      labels: { app: webmail }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: webmail
+          image: ghcr.io/mumeinosato/webmail:0.1.0
+          env:
+            - name: PUBLIC_URL
+              value: https://webmail.example.com
+            - name: OIDC_ISSUER
+              value: https://sso.example.com/realms/example
+            - name: OIDC_CLIENT_ID
+              value: webmail
+            - name: ALLOWED_USERS
+              value: alice
+            - name: MAIL_SERVERS
+              value: |
+                [{"name": "さくらのメールボックス", "imap": {"host": "example.sakura.ne.jp"}}]
+            - name: TZ
+              value: Asia/Tokyo
+          envFrom:
+            - secretRef: { name: webmail }
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8080 }
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8080 }
+            periodSeconds: 30
+          resources:
+            requests: { cpu: 20m, memory: 64Mi }
+            limits: { memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: webmail-data }
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: webmail
+  namespace: webmail
+spec:
+  selector: { app: webmail }
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: webmail
+  namespace: webmail
+spec:
+  rules:
+    - host: webmail.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: webmail, port: { number: 80 } }

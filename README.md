@@ -1,135 +1,108 @@
-# repo-template
+# Webmail
 
-NCチームで使用する開発環境のテンプレートです．
+[English](README.en.md)
 
-## セットアップ
+既存のメールサーバーを、IMAPとSMTPでそのまま使うWebメールです。1人のユーザーが複数のメールアドレスを登録でき、受信トレイには全アドレスのメールがまとめて表示されます。
 
-### 1. ブランチ保護ルールの設定（Rulesets）
+![受信トレイ](docs/inbox.png)
 
-`main` ブランチへの直接プッシュを禁止し，プルリクエスト経由のマージを強制します．
-GitHub の新しい **Rulesets** を使用して設定します．
+## 機能
 
-#### 設定手順
+- 全アドレスをまとめた受信トレイと、アドレスごとの絞り込み
+- 会話（スレッド）表示、スター、アーカイブ、迷惑メール、ゴミ箱、ラベル（IMAPフォルダ）、操作の取り消し
+- 作成、返信、全員に返信、転送、添付、画像の貼り付け、下書きの自動保存、送信の取り消し、署名
+- 検索（`from:` `to:` `subject:` `has:attachment` `is:unread` `in:` `before:` `after:` `larger:` など。`-` を付けると除外）
+- OpenID Connect（Keycloakなど）によるログイン
+- キーボードショートカット（`?` で一覧）、ダークテーマ、スマートフォン表示、日本語と英語
+- ISO-2022-JP、Shift_JIS、EUC-JPのメールと、日本語の添付ファイル名
 
-1. GitHub リポジトリの **Settings** > **Rules** > **Rulesets** を開く
-2. **New ruleset** > **New branch ruleset** をクリック
-3. 以下を設定して **Save changes** をクリックする
+メール本文はメールサーバーに置いたままで、このアプリは保存しません。保存するのは登録したアドレス、暗号化したパスワード、表示設定だけです。
 
-#### Ruleset 設定内容
+## 動かす
 
-| 項目 | 値 |
-| --- | --- |
-| Ruleset name | `pullreq`（任意） |
-| Enforcement status | Active |
-| Target branches | Default branch（`main`） |
+コンテナイメージは `ghcr.io/mumeinosato/webmail` です。
 
-#### Bypass list
-
-| ロール | 許可内容 |
-| --- | --- |
-| Organization admin | Allow for pull requests only |
-| Repository admin | Always allow |
-
-#### 有効にするルール
-
-| ルール | 説明 |
-| --- | --- |
-| Restrict deletions | ブランチの誤削除を防ぐ |
-| Require a pull request before merging | マージ前に PR を必須にする |
-| Require status checks to pass | CI テストが通過しないとマージ不可 |
-| Block force pushes | 履歴の強制書き換えを禁止する |
-| Automatically request Copilot code review | PR 作成時に Copilot によるコードレビューを自動リクエストする |
-
----
-
-### 2. 開発環境のセットアップ（Dev Container）
-
-Dev Container を使用することで，チーム全員が同一の開発環境を再現できます．
-
-#### 前提条件
-
-- [Docker](https://www.docker.com/products/docker-desktop/) がインストール済みであること
-- [Visual Studio Code](https://code.visualstudio.com/) がインストール済みであること
-- VS Code 拡張機能 [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) がインストール済みであること
-
-#### 手順
-
-1. VS Code でリポジトリのルートディレクトリを開く
-2. コマンドパレットを開く（`Cmd+Shift+P` / `Ctrl+Shift+P`）
-3. `Dev Containers: Reopen in Container` を選択する
-4. コンテナのビルドが完了するまで待つ
-
-コンテナ起動後は，`.devcontainer/devcontainer.json` に定義された環境が自動的に適用されます．
-
----
-
-### 3. チケット駆動開発のブランチ運用
-
-GitHub Issues をチケットとして使用し，1 チケット 1 ブランチで作業を管理します．
-
-#### ブランチ運用フロー
-
-```text
-main
- └─ dev
-     └─ feat/*** ─── 作業 ─── PR ──→ dev ─── PR ──→ main
+```sh
+docker run -d -p 8080:8080 -v webmail:/data \
+  -e SECRET_KEY="$(openssl rand -hex 32)" \
+  -e PUBLIC_URL=https://webmail.example.com \
+  -e OIDC_ISSUER=https://sso.example.com/realms/example \
+  -e OIDC_CLIENT_ID=webmail -e OIDC_CLIENT_SECRET=... \
+  -e ALLOWED_USERS=alice \
+  -e MAIL_SERVERS='[{"name":"さくら","imap":{"host":"example.sakura.ne.jp"}}]' \
+  -e TZ=Asia/Tokyo \
+  ghcr.io/mumeinosato/webmail:0.1.0
 ```
 
-##### feat/\*\*\* → dev（日常の開発）
+HTTPSを終端するリバースプロキシの後ろで動かしてください。Kubernetesの例は [container/manifest/sync/sample.yaml](container/manifest/sync/sample.yaml) にあります。SQLiteを使うため、起動するのは1つだけにしてください。
 
-1. GitHub Issues で `[FEAT]` チケットを作成する
-2. `dev` ブランチから `feat/***` ブランチを切る（ブランチ名はチケットに記載）
-3. `feat/***` ブランチで作業を行う
-4. 作業完了後，`feat/***` から `dev` へ PR を作成してマージする
+`SECRET_KEY` を変えると保存済みのパスワードを復号できなくなり、アドレスを登録し直す必要があります。
 
-##### dev → main（リリース）
+### 設定
 
-`dev` から `main` へマージするには，以下の条件をすべて満たす必要があります．
+| 環境変数 | 既定値 | 内容 |
+|---|---|---|
+| `SECRET_KEY` | 必須 | 32文字以上の乱数。パスワードとCookieの暗号化に使う |
+| `PUBLIC_URL` | `http://localhost:8080` | ブラウザから見えるURL |
+| `OIDC_ISSUER` | 必須 | 例: `https://sso.example.com/realms/example` |
+| `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | IDは必須 | OIDCクライアント。公開クライアントではシークレットを空にする |
+| `OIDC_NAME` | `SSO` | ログインボタンに出す名前 |
+| `ALLOWED_USERS` | 空（全員） | 利用できるユーザー名、メールアドレス、ドメインをカンマ区切りで指定。メールアドレスは確認済みのものだけが対象 |
+| `MAIL_SERVERS` | 下を参照 | 選べるメールサーバーのJSON配列 |
+| `ALLOW_CUSTOM_SERVERS` | `false` | ユーザーによるサーバー名の入力を許す。公開アドレスのサーバーにだけ接続する |
+| `DATABASE_PATH` | `/data/webmail.db` | SQLiteファイル（コンテナでの既定値） |
+| `SESSION_TTL` | `168h` | ログインの有効期間 |
+| `MAX_MESSAGE_MB` / `MAX_ACCOUNTS` | `25` / `20` | メールの最大サイズ / 1人あたりのアドレス数 |
+| `FOLDER_SENT` `FOLDER_DRAFTS` `FOLDER_TRASH` `FOLDER_SPAM` `FOLDER_ARCHIVE` | 自動判定 | IMAPフォルダ名を固定する |
+| `APP_NAME` | `Webmail` | 画面に出す名前 |
+| `LISTEN` | `:8080` | 待ち受けるアドレス |
 
-| 条件 | 状態 |
-| --- | --- |
-| CI テストが全て通過していること | 必須 |
-| CD によるステージング環境へのデプロイが成功していること | 予定 |
-| 開発者がログ・メトリクス・トレースの取得を確認していること | 予定 |
+`MAIL_SERVERS` か `ALLOW_CUSTOM_SERVERS=true` のどちらかが必要です。省略できる項目を含めると次の形になります。
 
----
-
-### 4. コミットメッセージテンプレートの設定
-
-`.gitmessage` をコミットメッセージのテンプレートとして使用します．
-リポジトリをクローン後，以下のコマンドを **1回だけ** 実行してください．
-
-```bash
-git config commit.template .gitmessage
+```json
+[{
+  "id": "main", "name": "メイン",
+  "imap": {"host": "mail.example.com", "port": 993, "tls": "tls"},
+  "smtp": {"host": "mail.example.com", "port": 465, "tls": "tls"}
+}]
 ```
 
-設定後は `git commit` を実行すると，以下のテンプレートがエディタに表示されます．
+`tls` は `tls`、`starttls`、`none` のいずれかです。接続先はアドレスの登録時に保存されるので、あとから変えた設定は新しく登録するアドレスにだけ使われます。
 
-```text
-# feat | fix | docs | refactor | test | chore
-<type>: <subject>
+### さくらのメールボックス / レンタルサーバ
 
-Refs: #
+`host` には独自ドメインではなく初期ドメイン（`xxx.sakura.ne.jp`）を指定します。ログイン名はメールアドレス全体です（[公式の設定情報](https://help.sakura.ad.jp/mail/2114/)）。
+
+### Keycloak
+
+クライアントを次の内容で作ります。
+
+- Standard flowだけを有効にする。Client authenticationはOnでもOffでもよい（Offなら `OIDC_CLIENT_SECRET` は不要）
+- Proof Key for Code Exchange (PKCE) Method: S256
+- Valid redirect URIs: `https://webmail.example.com/auth/callback`
+- Valid post logout redirect URIs: `https://webmail.example.com/`
+
+## セキュリティ
+
+- メールのパスワードはAES-256-GCMで暗号化して保存します。鍵は `SECRET_KEY` から作ります。
+- HTMLメールは無害化したうえで、スクリプトを実行できないiframeに表示します。外部画像は許可するまで読み込みません。
+- ログインにはPKCEを使い、セッションは暗号化したHttpOnly Cookieに入れます。
+
+## 開発
+
+GoとNode.jsとDockerを使います。
+
+```sh
+docker compose -f container/compose.yaml up -d --build   # テスト用のCourier IMAPとSMTP
+go run ./dev/seed                                   # 見本のメールを入れる
+(cd web && npm ci && npm run build)
+. dev/env.sh && go run .                            # http://localhost:8080
 ```
 
-| type | 用途 |
-| --- | --- |
-| `feat` | 新機能の追加 |
-| `fix` | バグ修正 |
-| `docs` | ドキュメントのみの変更 |
-| `refactor` | 機能変更を伴わないコード改善 |
-| `test` | テストの追加・修正 |
-| `chore` | ビルド・設定などの雑務 |
+テスト用アドレスは `me@example.jp`、`info@example.jp`、`shop@example.com` で、パスワードはすべて `password` です。画面だけを直すときは `cd web && npm run dev` も使えます。Keycloakのログインを試すときは `--profile oidc` を付けて起動し、`dev/env.sh` の代わりに `dev/env-oidc.sh` を読み込みます（ユーザー `alice`）。
 
----
+テストは `go test ./...` です。`v0.1.0` のようなタグを付けるとGitHub Actionsがイメージを公開します。
 
-#### RACI
+## ライセンス
 
-各チケットには以下の役割を記載します．**R はチケット作成者自身**が担います．
-
-| 役割 | 説明 |
-| --- | --- |
-| R: 実行責任者 (Responsible) | 実際に作業を行う人．チケット作成者が担当する |
-| A: 説明責任者 (Accountable) | 成果物に対して最終責任を持つ人 |
-| C: 協業先 (Consulted) | 作業に際して相談・協力を求める人 |
-| I: 報告先 (Informed) | 進捗・完了を報告する人 |
+[MIT](LICENSE)。同梱のアイコン（Material Symbols）はApache License 2.0、フォント（Roboto）はSIL Open Font License 1.1です。
